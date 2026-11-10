@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 .claude/
+
+# saved figures usually hold real data: never commit them
+*.fig.pickle

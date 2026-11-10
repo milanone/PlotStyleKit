@@ -5,6 +5,10 @@ Shared matplotlib styling module and standalone figure editor, factored out of
 lab-tools apps ([LabSpectrumManager](https://github.com/milanone/LabSpectrumManager), pca-gui, ...)
 without duplicating the code in each repo.
 
+![plot_editor.pyw: a figure reopened from its pickle, with the editing panel](screenshot.png)
+
+The editor on a synthetic figure made by `examples/make_example_figure.py` (three made-up spectra, no real data); the panel text is in Italian.
+
 ## Contents
 
 - `origin_style.py` — styling module that makes matplotlib figures resemble modern Origin
