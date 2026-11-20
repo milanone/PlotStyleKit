@@ -161,7 +161,7 @@ SpectrumDigitizer is the reference host.
 
 ### Older programs
 
-HPLCManager, LabSpectrumManager, KleistekManager, PCA, Picoscope and DLS Horiba still load `origin_style.py` and
+HPLCManager, LabSpectrumManager, KleistekManager, PCA, Picoscope and DLSManager still load `origin_style.py` and
 `plot_editor.pyw` directly, each with its own copy of the code below. It keeps working (nothing in those two files
 changed) and the programs will be moved to `plotstylekit.py` one at a time.
 
