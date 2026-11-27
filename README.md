@@ -31,6 +31,9 @@ The editor on a synthetic figure made by `examples/make_example_figure.py` (thre
   testo...* button adds a new one at the centre of the axes, sized like *Etichette nel grafico*. The legend keeps its own
   drag, and while the toolbar's zoom or pan is active the clicks do not touch the labels. The edits are plain
   matplotlib `Text` changes, so they go into the saved pickle and existing pickles need no regenerating.
+  A figure with several plots gets a *Grafico:* selector above the tabs; a click in a plot selects it too. Title, axis
+  labels, scale, limits, grid, legend and lines act on the selected plot; font family, Origin style and figure size on
+  the whole figure.
   Can be run standalone or embedded by a host app (`PlotEditor.carica_figura(fig)` loads an
   in-memory figure into a `Toplevel`, as KleistekManager's `File → Edit Figure...` does).
 - `plotstylekit.py` — the integration module for host programs (versioned: `API`): finds and loads the two

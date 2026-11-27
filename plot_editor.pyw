@@ -17,7 +17,7 @@ import numpy as np
 import tkinter as tk
 from tkinter import filedialog, messagebox, colorchooser, simpledialog, ttk
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
-from matplotlib.ticker import AutoLocator, MultipleLocator
+from matplotlib.ticker import AutoLocator, MultipleLocator, NullFormatter
 import matplotlib.colors as mcolors
 import matplotlib.text as mtext
 import matplotlib.font_manager as fm
@@ -154,6 +154,14 @@ class PlotEditor:
         self._ctrl_bottom.pack(side=tk.BOTTOM, fill=tk.X)
         nb = ttk.Notebook(self.f_ctrl)
         nb.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+        self._nb = nb
+        # figures with several plots: the controls act on the one chosen here (or clicked in the figure)
+        self.f_axes_bar = tk.Frame(self.f_ctrl, bg=bg)
+        tk.Label(self.f_axes_bar, text="Grafico:", bg=bg, font=('Arial', 9, 'bold')).pack(side=tk.LEFT, padx=(8, 4))
+        self.var_axes = tk.StringVar()
+        self.cb_axes = ttk.Combobox(self.f_axes_bar, textvariable=self.var_axes, width=34, state='readonly')
+        self.cb_axes.pack(side=tk.LEFT, pady=4)
+        self.cb_axes.bind('<<ComboboxSelected>>', lambda e: self._select_axes(self._data_axes()[self.cb_axes.current()]))
         t_fig = self._scrolled_tab(nb, "Figura")
         t_axes = self._scrolled_tab(nb, "Assi")
         t_leg = self._scrolled_tab(nb, "Legenda")
@@ -446,6 +454,41 @@ class PlotEditor:
         sulla figura corrente) invece di leggerlo da un pickle su disco."""
         self._embed(fig, title=title, path=None)
 
+    # ------------------------------------------------------------------
+    # SEVERAL PLOTS in one figure: self.ax is the one the controls act on
+    # ------------------------------------------------------------------
+    def _data_axes(self):
+        """The plots of the figure (colour bars left out)."""
+        if self.fig is None:
+            return []
+        return [a for a in self.fig.axes if not hasattr(a, '_colorbar')] or list(self.fig.axes)
+
+    def _legends(self):
+        return [a.get_legend() for a in (self.fig.axes if self.fig is not None else []) if a.get_legend() is not None]
+
+    def _update_axes_bar(self):
+        axes = self._data_axes()
+        if len(axes) < 2:
+            self.f_axes_bar.pack_forget()
+            return
+        names = [f"{i}: {a.get_title() or a.get_ylabel() or a.get_xlabel() or 'senza titolo'}" for i, a in enumerate(axes, 1)]
+        self.cb_axes['values'] = names
+        self.cb_axes.current(axes.index(self.ax) if self.ax in axes else 0)
+        self.f_axes_bar.pack(side=tk.TOP, fill=tk.X, before=self._nb)
+
+    def _select_axes(self, ax):
+        """Make `ax` the plot the controls act on, and show its values in them."""
+        if ax is None or ax is self.ax or ax not in self._data_axes():
+            return
+        self.ax = ax
+        self._sync_controls_from_fig()
+        self._update_axes_bar()
+
+    def _axes_press(self, event):
+        """A click in a plot selects it. Connected before the legend and label handlers, which then act on it."""
+        if event.inaxes is not None:
+            self._select_axes(event.inaxes)
+
     def _embed(self, fig, title, path):
         if not getattr(fig, 'axes', None):
             messagebox.showerror("Open", "La figura non contiene assi.")
@@ -461,7 +504,7 @@ class PlotEditor:
             self.toolbar.destroy()
 
         self.fig = fig
-        self.ax = fig.axes[0]
+        self.ax = self._data_axes()[0]
         self._data_undo = []
         for a in fig.axes:   # before any layout: a stale pixel offset puts the legend outside the figure and breaks tight_layout
             if a.get_legend() is not None:
@@ -499,6 +542,7 @@ class PlotEditor:
         # SUBITO dopo il pick (stesso giro di 'button_press_event', prima di
         # qualunque 'motion_notify_event'), e disarmiamo se il click non era
         # davvero sulla legenda.
+        self.canvas.mpl_connect('button_press_event', self._axes_press)
         self.canvas.mpl_connect('button_press_event', self._guard_legend_drag)
         # Free text labels (ax.texts) as objects: drag, double click, right click. Connected after the legend
         # guard on purpose (see _texts_press).
@@ -512,7 +556,11 @@ class PlotEditor:
         self.root.title(f"Plot Editor — {title}")
         self._relayout()
         self._resize_canvas_to_figure()
+        for leg in self._legends():       # every legend is draggable, not only the one of the selected plot
+            self._release_legend_offset(leg)
+            leg.set_draggable(True)
         self._sync_controls_from_fig()
+        self._update_axes_bar()
         self.root.after(60, self._fit_to_canvas)   # all'apertura: massimizza nel canvas
 
     def _relayout(self):
@@ -525,6 +573,15 @@ class PlotEditor:
             self._fig_in = tuple(self.fig.get_size_inches()) if self.fig else None
             return
         w_in, h_in = self._export_in
+        if len(self._data_axes()) > 1:
+            self.fig.set_size_inches(w_in, h_in)
+            try:
+                self.fig.subplots_adjust(left=0.125, right=0.9, bottom=0.11, top=0.88, wspace=0.2, hspace=0.2)
+                self.fig.tight_layout()
+            except Exception:
+                pass
+            self._fig_in = tuple(self.fig.get_size_inches())
+            return
         ax = self.ax
         had_title = bool(ax.get_title().strip())
         # 1) layout del grafico ESCLUDENDO il titolo (nascosto, così non riserva spazio
@@ -717,8 +774,8 @@ class PlotEditor:
         try:
             self.canvas.draw()
             bb = leg.get_window_extent()
-            x0, y0 = self.ax.transAxes.inverted().transform((bb.x0, bb.y0))
-            leg.set_bbox_to_anchor((x0, y0), transform=self.ax.transAxes)
+            x0, y0 = leg.axes.transAxes.inverted().transform((bb.x0, bb.y0))
+            leg.set_bbox_to_anchor((x0, y0), transform=leg.axes.transAxes)
             leg.set_loc(3)                                   # 'lower left'
             leg.borderaxespad = 0.0
             box.set_offset(leg._findoffset)
@@ -726,22 +783,19 @@ class PlotEditor:
             traceback.print_exc()
 
     def _bake_legend(self):
-        """Disattiva temporaneamente il draggable della legenda (mantenendone la
+        """Disattiva temporaneamente il draggable delle legende (mantenendone la
         posizione) prima di pickle/savefig: i callback del DraggableLegend non
-        sono serializzabili e non servono nell'immagine. Ritorna True se era
-        attivo, per riattivarlo dopo."""
-        leg = self.ax.get_legend() if self.ax else None
-        if leg is not None and leg.get_draggable():
+        sono serializzabili e non servono nell'immagine. Ritorna le legende
+        che erano attive, per riattivarle dopo."""
+        baked = [leg for leg in self._legends() if leg.get_draggable()]
+        for leg in baked:
             leg.set_draggable(False)
             self._release_legend_offset(leg)
-            return True
-        return False
+        return baked
 
     def _unbake_legend(self, was):
-        if was and self.ax is not None:
-            leg = self.ax.get_legend()
-            if leg is not None:
-                leg.set_draggable(True)
+        for leg in was or []:
+            leg.set_draggable(True)
 
     def salva_pickle(self):
         if self.fig is None:
@@ -817,9 +871,9 @@ class PlotEditor:
         in_texts = [t for t in ax.texts if t.get_text()]
         self.var_intext.set(round(in_texts[0].get_size(), 1) if in_texts else 8)
         xt = ax.get_xticks()
-        self.var_tick_step_x.set(f"{xt[1] - xt[0]:g}" if len(xt) >= 2 else '')
+        self.var_tick_step_x.set(f"{xt[1] - xt[0]:g}" if len(xt) >= 2 and ax.get_xscale() == 'linear' else '')
         yt = ax.get_yticks()
-        self.var_tick_step_y.set(f"{yt[1] - yt[0]:g}" if len(yt) >= 2 else '')
+        self.var_tick_step_y.set(f"{yt[1] - yt[0]:g}" if len(yt) >= 2 and ax.get_yscale() == 'linear' else '')
         # i campi cm mostrano la dimensione del GRAFICO (senza l'eventuale titolo)
         w_in, h_in = self._export_in or tuple(self.fig.get_size_inches())
         self.var_w_cm.set(f"{w_in * 2.54:.2f}")
@@ -942,8 +996,11 @@ class PlotEditor:
     def _undo_data_op(self):
         if not self._data_undo:
             return
-        for ln, x, y in self._data_undo.pop():
+        undone = self._data_undo.pop()
+        for ln, x, y in undone:
             ln.set_data(x, y)
+        if undone:
+            self._select_axes(undone[0][0].axes)
         self._rescale_after_data_op(shift_x=True)
 
     def _rescale_after_data_op(self, shift_x):
@@ -1052,7 +1109,8 @@ class PlotEditor:
                                  f"{globals().get('_origin_style_error', '')}")
             return
         preset = self._layout_map.get(self.var_layout.get(), 'single')
-        origin_style.applica_stile_origin(self.ax, self.fig, set_size=True, preset=preset)
+        for ax in self._data_axes():
+            origin_style.applica_stile_origin(ax, self.fig, set_size=True, preset=preset)
         self._export_in = origin_style.size_inches(preset)   # dimensione del grafico (preset)
         self._sync_controls_from_fig()   # riallinea font, dimensione, numeri assi, ecc.
         self._relayout()                 # impagina (titolo escluso dall'altezza)
@@ -1071,28 +1129,26 @@ class PlotEditor:
         (zoom, cambio limiti), perdendo altrimenti la scelta del font."""
         if not self._font_family or self.ax is None:
             return
-        self._apply_font_to(list(self.ax.get_xticklabels()) + list(self.ax.get_yticklabels()))
+        for ax in self._data_axes():
+            self._apply_font_to(list(ax.get_xticklabels()) + list(ax.get_yticklabels()))
 
     def _stop_legend_drag(self, event=None):
         """Forza lo stop di un drag di legenda eventualmente rimasto "armato"
         (vedi commento in _embed): senza questo, un rilascio del mouse perso
         lascia la legenda agganciata al cursore indefinitamente."""
-        leg = self.ax.get_legend() if self.ax is not None else None
-        drag = getattr(leg, '_draggable', None)
-        if drag is not None and drag.got_artist:
-            self._commit_legend_drag(leg)   # this handler runs before matplotlib's own release: keep the drop position
-            drag.got_artist = False
+        for leg in self._legends():
+            drag = getattr(leg, '_draggable', None)
+            if drag is not None and drag.got_artist:
+                self._commit_legend_drag(leg)   # this handler runs before matplotlib's own release: keep the drop position
+                drag.got_artist = False
 
     def _guard_legend_drag(self, event):
         """Veto di un drag armato per errore da pick_event su un click fuori
         dalla legenda (vedi commento in _embed)."""
-        leg = self.ax.get_legend() if self.ax is not None else None
-        drag = getattr(leg, '_draggable', None) if leg is not None else None
-        if drag is None or not drag.got_artist:
-            return
-        contains, _ = leg.contains(event)
-        if not contains:
-            drag.got_artist = False
+        for leg in self._legends():
+            drag = getattr(leg, '_draggable', None)
+            if drag is not None and drag.got_artist and not leg.contains(event)[0]:
+                drag.got_artist = False
 
     # ------------------------------------------------------------------
     # FREE TEXT LABELS (ax.texts): move, edit, colour, size, delete, add
@@ -1103,10 +1159,10 @@ class PlotEditor:
 
     def _disarm_legend_drag(self):
         """Cancel a legend drag that matplotlib's pick_event armed for this click (same as _guard_legend_drag)."""
-        leg = self.ax.get_legend() if self.ax is not None else None
-        drag = getattr(leg, '_draggable', None) if leg is not None else None
-        if drag is not None and drag.got_artist:
-            drag.got_artist = False
+        for leg in self._legends():
+            drag = getattr(leg, '_draggable', None)
+            if drag is not None and drag.got_artist:
+                drag.got_artist = False
 
     def _hit_text(self, event):
         """The free text label under the mouse, or None. The test is on the label's box on the screen, widened by 4
@@ -1245,12 +1301,12 @@ class PlotEditor:
         self._font_family = fam
         if self.fig is not None:
             self.fig._editor_font_family = fam   # persiste nel pickle
-        self._apply_font_to([self.ax.title, self.ax.xaxis.label, self.ax.yaxis.label])
-        self._apply_font_to(self.ax.texts)   # etichette libere nel grafico (es. campioni/punti)
+        for ax in self._data_axes():
+            self._apply_font_to([ax.title, ax.xaxis.label, ax.yaxis.label])
+            self._apply_font_to(ax.texts)   # etichette libere nel grafico (es. campioni/punti)
+            if ax.get_legend() is not None:
+                self._apply_font_to(ax.get_legend().get_texts())
         self._reapply_tick_font()
-        leg = self.ax.get_legend()
-        if leg is not None:
-            self._apply_font_to(leg.get_texts())
         self._draw()
 
     def _apply_intext_fontsize(self):
@@ -1309,8 +1365,10 @@ class PlotEditor:
                 return
             parsed.append(step)
         step_x, step_y = parsed
-        self.ax.xaxis.set_major_locator(MultipleLocator(step_x) if step_x else AutoLocator())
-        self.ax.yaxis.set_major_locator(MultipleLocator(step_y) if step_y else AutoLocator())
+        if self.ax.get_xscale() == 'linear':
+            self.ax.xaxis.set_major_locator(MultipleLocator(step_x) if step_x else AutoLocator())
+        if self.ax.get_yscale() == 'linear':
+            self.ax.yaxis.set_major_locator(MultipleLocator(step_y) if step_y else AutoLocator())
         self._draw()
 
     def _apply_limits(self):
@@ -1329,6 +1387,11 @@ class PlotEditor:
             self.ax.set_xlim(left=xlo, right=xhi)
         if ylo is not None or yhi is not None:
             self.ax.set_ylim(bottom=ylo, top=yhi)
+        # a logarithmic axis narrowed to under two decades would label its minor ticks too, one over the other
+        for axis, scale, lim in ((self.ax.xaxis, self.ax.get_xscale(), self.ax.get_xlim()),
+                                 (self.ax.yaxis, self.ax.get_yscale(), self.ax.get_ylim())):
+            if scale == 'log' and min(lim) > 0 and max(lim) / min(lim) >= 10:
+                axis.set_minor_formatter(NullFormatter())
         self._draw()
 
     def _legend_anchor(self):

@@ -105,6 +105,15 @@ current figure without a save/reopen round-trip (pass an independent copy, e.g.
 `editor.initialdir` (e.g. the folder of its data files): `salva_pickle_as()` and `esporta_immagine()` open their dialogs there
 (None = the system's default); an older copy of the editor just ignores the attribute, so no `API` bump.
 
+**Several plots in a figure** (2026-11-27; before, every control acted on `fig.axes[0]` only): `self.ax` is the selected plot,
+chosen in the *Grafico:* combobox (`f_axes_bar`, packed only with two or more plots; `_data_axes()` leaves colour bars out) or
+by clicking in it (`_axes_press`, connected before the legend guard and the label handlers). Legends of ALL plots are
+draggable, so `_bake_legend()` / the drag guards loop over `_legends()` (a draggable legend on a non-selected plot would
+otherwise break pickling). With several plots `_relayout()` just runs `tight_layout` (the title-above-the-graph trick moves a
+single axes); font family and Origin style apply to every plot. A tick step is applied to linear axes only (it used to replace
+a log axis' locator), and narrowing a log axis to 1-2 decades hides its minor tick labels. Note for hosts: a gridspec with its
+own `wspace` is ignored by `tight_layout` (DLSManager's saved figures had their x labels cut). Tests: `tests/test_plot_editor_axes.py`.
+
 **Free text labels as objects** (`ax.texts`: `_hit_text`, `_texts_press` / `_texts_motion` / `_texts_release`, `_text_menu`,
 `_text_edit` / `_text_color` / `_text_size` / `_text_delete`, `_new_text`; the section after `_guard_legend_drag`). The three
 canvas handlers are connected right after `_guard_legend_drag`, so matplotlib's own `pick_event` (which arms the legend drag)
