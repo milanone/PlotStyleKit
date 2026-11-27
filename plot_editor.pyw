@@ -63,6 +63,7 @@ class PlotEditor:
         self.toolbar = None
         self._txt_drag = None    # a free text label being dragged: dict(text, dx, dy, x0, y0, moved)
         self._path = None
+        self.initialdir = None  # folder where the save dialogs open; a host app may set it (its data folder)
         self._syncing = False   # blocca gli handler durante il popolamento dei controlli
         self._font_family = None # famiglia font scelta (riapplicata ai tick a ogni draw)
 
@@ -765,6 +766,7 @@ class PlotEditor:
         if self.fig is None:
             return
         path = filedialog.asksaveasfilename(
+            initialdir=self.initialdir,
             defaultextension='.fig.pickle',
             filetypes=[("Matplotlib Figure (pickle)", "*.pickle *.pkl"), ("All Files", "*.*")])
         if not path:
@@ -777,6 +779,7 @@ class PlotEditor:
         if self.fig is None:
             return
         path = filedialog.asksaveasfilename(
+            initialdir=self.initialdir,
             defaultextension='.png',
             filetypes=[("PNG", "*.png"), ("SVG", "*.svg"), ("PDF", "*.pdf")])
         if not path:

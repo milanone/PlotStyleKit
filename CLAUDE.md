@@ -101,7 +101,9 @@ object and `draw_idle()`; a `_syncing` flag suppresses handlers while controls a
 loaded figure. `PlotEditor.carica()` loads from a file; `PlotEditor.carica_figura(fig)` embeds an
 in-memory figure (both via `_embed()`) — this is how a host app opens the editor directly on its own
 current figure without a save/reopen round-trip (pass an independent copy, e.g.
-`pickle.loads(pickle.dumps(self.fig))`, so edits/exports never disturb the host's live view).
+`pickle.loads(pickle.dumps(self.fig))`, so edits/exports never disturb the host's live view). A host may set
+`editor.initialdir` (e.g. the folder of its data files): `salva_pickle_as()` and `esporta_immagine()` open their dialogs there
+(None = the system's default); an older copy of the editor just ignores the attribute, so no `API` bump.
 
 **Free text labels as objects** (`ax.texts`: `_hit_text`, `_texts_press` / `_texts_motion` / `_texts_release`, `_text_menu`,
 `_text_edit` / `_text_color` / `_text_size` / `_text_delete`, `_new_text`; the section after `_guard_legend_drag`). The three
